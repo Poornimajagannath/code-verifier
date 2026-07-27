@@ -4,3 +4,4 @@ ts	phase	decision	why	evidence	result
 2026-07-27T05:42:26Z	verify	Harness green: 8/8 predicates	Measured live API + pytest + next build, not a self-report	scripts/verify.sh exit 0	VERIFIED
 2026-07-27T05:42:26Z	scope	Skipped Docker sandbox live exec in this env	Docker daemon missing; static fallback is intentional per handoff notes	DOCKER_MISSING probe	accepted gap
 2026-07-27T05:42:26Z	encode	Committed verify.sh + pytest as durable gates	encode-lessons-in-structure so scoring cannot silently regress	scripts/verify.sh,backend/tests/test_security.py	landed
+2026-07-27T05:42:35Z	ship	Opened PR #1 with harness + trail	Reviewer needs the trail to trust the hardening	https://github.com/Poornimajagannath/code-verifier/pull/1 commit 75b2296	PR open
