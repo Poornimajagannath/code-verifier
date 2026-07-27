@@ -69,11 +69,8 @@ export default function HomePage() {
   return (
     <main className="mx-auto min-h-screen w-full max-w-5xl px-4 py-10 sm:px-6">
       <header className="mb-8 space-y-2">
-        <p className="text-sm font-medium uppercase tracking-[0.2em] text-accent">
-          Code Verifier
-        </p>
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-          Verify AI-generated code before production use
+          Code Verifier — Verify AI-generated code before production use
         </h1>
         <p className="max-w-2xl text-sm text-white/60 sm:text-base">
           The Agent Writes Code. The CLI Verifies Reality. Paste a snippet,
