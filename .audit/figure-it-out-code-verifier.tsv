@@ -1,0 +1,6 @@
+ts	phase	decision	why	evidence	result
+2026-07-27T05:42:10Z	frame	Done = scripts/verify.sh exits 0 on handoff predicates	Falsifiable gate before hardening (prove-it-works)	scripts/verify.sh	framed
+2026-07-27T05:42:10Z	harness	Built rerunnable verify.sh + pytest security tests first	Build the lever before feature churn	scripts/verify.sh,backend/tests/test_security.py	created
+2026-07-27T05:42:26Z	verify	Harness green: 8/8 predicates	Measured live API + pytest + next build, not a self-report	scripts/verify.sh exit 0	VERIFIED
+2026-07-27T05:42:26Z	scope	Skipped Docker sandbox live exec in this env	Docker daemon missing; static fallback is intentional per handoff notes	DOCKER_MISSING probe	accepted gap
+2026-07-27T05:42:26Z	encode	Committed verify.sh + pytest as durable gates	encode-lessons-in-structure so scoring cannot silently regress	scripts/verify.sh,backend/tests/test_security.py	landed

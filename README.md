@@ -88,6 +88,22 @@ Response shape:
 | 30–59   | `warn` |
 | &lt; 30   | `fail` |
 
+## Verification harness
+
+With the backend running (`uvicorn app:app --host 0.0.0.0 --port 8000`):
+
+```bash
+./scripts/verify.sh
+```
+
+This checks health, API contract fields, scoring thresholds (safe / `eval` / `open("..").read()`), CORS, pytest security tests, and the frontend production build.
+
+Unit tests only:
+
+```bash
+cd backend && source .venv/bin/activate && pytest -q
+```
+
 ## Manual checks
 
 1. Safe code: `print("hello")` → **PASS**
