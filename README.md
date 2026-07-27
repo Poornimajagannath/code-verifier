@@ -88,6 +88,22 @@ Response shape:
 | 30–59   | `warn` |
 | &lt; 30   | `fail` |
 
+## Verification harness
+
+With dependencies installed:
+
+```bash
+./scripts/verify.sh
+```
+
+By default this starts uvicorn from the current checkout on port `18000` (so a stale `:8000` process cannot fake green), then checks API contract fields, scoring thresholds (safe / `eval` / `open("..").read()`), Docker-absent fallback messaging, CORS allow+deny, pytest, and the frontend production build.
+
+Unit tests only:
+
+```bash
+cd backend && source .venv/bin/activate && pytest -q
+```
+
 ## Manual checks
 
 1. Safe code: `print("hello")` → **PASS**
