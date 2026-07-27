@@ -90,13 +90,13 @@ Response shape:
 
 ## Verification harness
 
-With the backend running (`uvicorn app:app --host 0.0.0.0 --port 8000`):
+With dependencies installed:
 
 ```bash
 ./scripts/verify.sh
 ```
 
-This checks health, API contract fields, scoring thresholds (safe / `eval` / `open("..").read()`), CORS, pytest security tests, and the frontend production build.
+By default this starts uvicorn from the current checkout on port `18000` (so a stale `:8000` process cannot fake green), then checks API contract fields, scoring thresholds (safe / `eval` / `open("..").read()`), Docker-absent fallback messaging, CORS allow+deny, pytest, and the frontend production build.
 
 Unit tests only:
 

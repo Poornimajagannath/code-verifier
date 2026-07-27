@@ -1,16 +1,28 @@
 #!/usr/bin/env bash
 # Rerunnable verification for Code Verifier (handoff checklist).
-# Exit 0 only when all predicates hold against a live API + local build.
+# By default starts uvicorn from THIS checkout on VERIFY_PORT so a stale
+# server on :8000 cannot fake a green run.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-API_BASE="${API_BASE:-http://127.0.0.1:8000}"
+VERIFY_PORT="${VERIFY_PORT:-18000}"
+MANAGE_SERVER="${MANAGE_SERVER:-1}"
+API_BASE="${API_BASE:-http://127.0.0.1:${VERIFY_PORT}}"
 PASS=0
 FAIL=0
+SERVER_PID=""
 
 log() { printf '%s\n' "$*"; }
 ok() { PASS=$((PASS + 1)); log "PASS: $*"; }
 bad() { FAIL=$((FAIL + 1)); log "FAIL: $*"; }
+
+cleanup() {
+  if [[ -n "$SERVER_PID" ]] && kill -0 "$SERVER_PID" 2>/dev/null; then
+    kill "$SERVER_PID" 2>/dev/null || true
+    wait "$SERVER_PID" 2>/dev/null || true
+  fi
+}
+trap cleanup EXIT
 
 require_cmd() {
   command -v "$1" >/dev/null 2>&1 || {
@@ -22,11 +34,42 @@ require_cmd() {
 require_cmd curl
 require_cmd python3
 
+if [[ -x "$ROOT/backend/.venv/bin/python" ]]; then
+  PYBIN="$ROOT/backend/.venv/bin/python"
+else
+  PYBIN="python3"
+fi
+
+if ! "$PYBIN" -c 'import pytest' 2>/dev/null; then
+  log "pytest not installed in $PYBIN. Run: $PYBIN -m pip install -r $ROOT/backend/requirements.txt"
+  exit 2
+fi
+
+if [[ "$MANAGE_SERVER" == "1" ]]; then
+  if [[ ! -x "$ROOT/backend/.venv/bin/uvicorn" ]] && ! command -v uvicorn >/dev/null 2>&1; then
+    log "uvicorn missing. Install backend requirements in backend/.venv first."
+    exit 2
+  fi
+  UVICORN_BIN="$ROOT/backend/.venv/bin/uvicorn"
+  [[ -x "$UVICORN_BIN" ]] || UVICORN_BIN="uvicorn"
+  (
+    cd "$ROOT/backend"
+    "$UVICORN_BIN" app:app --host 127.0.0.1 --port "$VERIFY_PORT"
+  ) >/tmp/cv-verify-uvicorn.log 2>&1 &
+  SERVER_PID=$!
+  for _ in $(seq 1 40); do
+    if curl -sf "$API_BASE/health" >/dev/null; then
+      break
+    fi
+    sleep 0.25
+  done
+fi
+
 # --- health ---
 if curl -sf "$API_BASE/health" | python3 -c 'import sys,json; assert json.load(sys.stdin).get("status")=="ok"'; then
-  ok "GET /health"
+  ok "GET /health (checkout-bound server)"
 else
-  bad "GET /health (is uvicorn running on $API_BASE?)"
+  bad "GET /health (see /tmp/cv-verify-uvicorn.log)"
 fi
 
 verify_json() {
@@ -62,7 +105,7 @@ PY
 }
 
 TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
+trap 'rm -rf "$TMP"; cleanup' EXIT
 
 # --- safe python ---
 verify_json 'print("hello")' python >"$TMP/safe.json"
@@ -80,6 +123,18 @@ assert r["pass_status"]=="pass", r
 assert r["security_score"]>=60, r
 assert "validated successfully" in r["report"].lower() or "no unsafe" in r["report"].lower(), r
 PY
+
+# Documented Docker-absent behavior (do not pretend sandbox ran)
+if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
+  python3 - "$TMP/safe.json" <<'PY' && ok 'docker-absent fallback message present' || bad 'docker-absent fallback message present'
+import json,sys
+d=json.load(open(sys.argv[1]))
+r=d["result"]
+assert r["status_code"] is None, r
+msg=(r.get("error_message") or "") + " " + (r.get("report") or "")
+assert "docker" in msg.lower(), r
+PY
+fi
 
 # --- unsafe eval ---
 verify_json 'eval("1+1")' python >"$TMP/eval.json"
@@ -103,7 +158,7 @@ assert r["security_score"]<60, r
 assert any("open" in i.lower() or "file" in i.lower() for i in (r.get("issues") or [])), r
 PY
 
-# --- CORS ---
+# --- CORS allow + deny ---
 CORS_HDR="$(curl -si -X OPTIONS "$API_BASE/api/v1/verify" \
   -H 'Origin: http://localhost:3000' \
   -H 'Access-Control-Request-Method: POST' \
@@ -114,23 +169,20 @@ else
   bad "CORS missing for localhost:3000"
 fi
 
-# --- security unit tests ---
-if [[ -x "$ROOT/backend/.venv/bin/python" ]]; then
-  PYBIN="$ROOT/backend/.venv/bin/python"
+CORS_BAD="$(curl -si -X OPTIONS "$API_BASE/api/v1/verify" \
+  -H 'Origin: http://evil.example' \
+  -H 'Access-Control-Request-Method: POST' | tr -d '\r')"
+if printf '%s' "$CORS_BAD" | grep -qi 'access-control-allow-origin: http://evil.example'; then
+  bad "CORS incorrectly allows evil.example"
 else
-  PYBIN="python3"
+  ok "CORS rejects evil.example"
 fi
-if (cd "$ROOT/backend" && "$PYBIN" -m pytest -q tests >/dev/null 2>&1) || \
-   (cd "$ROOT/backend" && "$PYBIN" -m pytest -q tests); then
+
+# --- security unit tests (no network installs) ---
+if (cd "$ROOT/backend" && "$PYBIN" -m pytest -q tests); then
   ok "pytest security/unit tests"
 else
-  # install pytest once if missing, then retry
-  if "$PYBIN" -m pip install -q pytest >/dev/null 2>&1 && \
-     (cd "$ROOT/backend" && "$PYBIN" -m pytest -q tests); then
-    ok "pytest security/unit tests (after installing pytest)"
-  else
-    bad "pytest security/unit tests"
-  fi
+  bad "pytest security/unit tests"
 fi
 
 # --- frontend build ---

